@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+build/
+dist/
+发布审核/
+*.spec.bak
+cookie*.txt
+*cookie*.json
+downloads/
+*.mp4
+*.part
+*.log

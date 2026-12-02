@@ -1,0 +1,5 @@
+requests
+gmssl
+curl-cffi
+certifi
+playwright
