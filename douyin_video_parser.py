@@ -120,6 +120,8 @@ class DouyinVideoParser:
             r'video_id=(\d+)',
             r'aweme_id=(\d+)',
             r'note_id=(\d+)',
+            r'[?&]modal_id=(\d+)(?:[&#]|$)',
+            r'[?&]vid=(\d+)(?:[&#]|$)',
         ]
         for pattern in patterns:
             match = re.search(pattern, extracted_url)
