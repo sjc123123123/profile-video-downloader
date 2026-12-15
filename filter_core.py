@@ -6,6 +6,7 @@ import json
 import re
 import sys
 import time
+import requests
 from pathlib import Path
 from typing import Callable
 
@@ -179,6 +180,23 @@ def check_video(url: str, cookie: str, enabled: dict[str, bool] | None = None) -
     if not video_id or not re.fullmatch(r"\d{15,}", video_id):
         raise ValueError("无法从链接识别作品 ID")
     data = parser.get_aweme_detail(video_id, original_url=url)
-    if not data:
-        raise RuntimeError("获取作品详情失败，请检查链接、Cookie 或接口状态")
-    return evaluate(data.get("aweme_detail") or {}, enabled)
+    if data and data.get("aweme_detail"):
+        return evaluate(data["aweme_detail"], enabled)
+    # Fallback inspired by ucmao/media-parser: mobile feed can return an aweme
+    # when the desktop detail endpoint responds with an empty body.
+    try:
+        response = requests.get(
+            "https://api5-normal-c-hl.amemv.com/aweme/v1/feed/",
+            params={"aweme_id": video_id, "aid": "6383"},
+            headers={"User-Agent": "Aweme 18.9.0 rv:189034 (iPhone; iOS 13.3.1; zh_CN) Cronet"},
+            timeout=15,
+        )
+        response.raise_for_status()
+        aweme = next((item for item in (response.json().get("aweme_list") or [])
+                      if str(item.get("aweme_id")) == video_id), None)
+        if aweme:
+            return evaluate(aweme, enabled)
+        fallback_error = "移动 Feed 未返回目标作品"
+    except Exception as exc:
+        fallback_error = f"移动 Feed {type(exc).__name__}: {exc}"
+    raise RuntimeError(f"获取作品详情失败：{fallback_error}")
