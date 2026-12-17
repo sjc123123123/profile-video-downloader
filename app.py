@@ -6,13 +6,15 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import kuaishou_core
+import tiktok_core
 from download_batch import download_records as download_douyin
 from filter_core import DEFAULT_FILTERS, FILTER_NAMES, normalize_cookie, scan_profile, check_video
 from video_bitrate_gui import BitratePanel
 
 
 def profile_urls(text, platform):
-    domain = "kuaishou.com/profile/" if platform == "快手" else "douyin.com/user/"
+    domain = ("kuaishou.com/profile/" if platform == "快手" else
+              "tiktok.com/@" if platform == "TikTok" else "douyin.com/user/")
     urls = []
     for line in text.splitlines():
         match = re.search(r"https?://[^\s]+", line)
@@ -28,7 +30,7 @@ def profile_urls(text, platform):
 
 
 def folder_name(url, platform):
-    marker = "/profile/" if platform == "快手" else "/user/"
+    marker = "/profile/" if platform == "快手" else "/@" if platform == "TikTok" else "/user/"
     identifier = url.split(marker, 1)[1].split("?", 1)[0].split("/", 1)[0]
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", identifier)
 
@@ -45,7 +47,7 @@ class DownloadPanel(ttk.Frame):
         bar = ttk.Frame(self)
         bar.pack(fill="x", pady=5)
         ttk.Label(bar, text="平台").pack(side="left")
-        ttk.Combobox(bar, textvariable=self.platform, values=("抖音", "快手"), state="readonly", width=8).pack(side="left", padx=6)
+        ttk.Combobox(bar, textvariable=self.platform, values=("抖音", "快手", "TikTok"), state="readonly", width=8).pack(side="left", padx=6)
         ttk.Label(bar, text="每个主页视频数").pack(side="left", padx=(15, 4))
         ttk.Spinbox(bar, from_=1, to=2000, textvariable=self.count, width=7).pack(side="left")
         ttk.Checkbutton(bar, text="优先下载原画（仅抖音）", variable=self.prefer_original).pack(side="left", padx=20)
@@ -109,7 +111,7 @@ class DownloadPanel(ttk.Frame):
             raw_cookie = self.cookie.get("1.0", "end").strip()
             cookie = (kuaishou_core.normalize_cookie(raw_cookie) if platform == "快手"
                       else normalize_cookie(raw_cookie))
-            if not cookie:
+            if not cookie and platform != "TikTok":
                 raise ValueError("请填写 Cookie")
             count = int(self.count.get())
             if not 1 <= count <= 2000:
@@ -131,7 +133,10 @@ class DownloadPanel(ttk.Frame):
                 name = folder_name(url, platform)
                 self.report(f"[{index}/{len(urls)}] 扫描 {name}")
                 try:
-                    if platform == "快手":
+                    if platform == "TikTok":
+                        records, stats = tiktok_core.scan_profile(url, cookie, self.report, target=count, enabled=filters)
+                        result = tiktok_core.download_records(records, output / name, cookie, self.report, filters)
+                    elif platform == "快手":
                         records, stats = kuaishou_core.scan_profile(url, cookie, self.report, target=count, enabled=filters)
                         result = kuaishou_core.download_records(records, output / name, cookie, self.report, filters)
                     else:
@@ -162,7 +167,7 @@ class DownloadPanel(ttk.Frame):
             raw_cookie = self.cookie.get("1.0", "end").strip()
             cookie = (kuaishou_core.normalize_cookie(raw_cookie) if platform == "快手"
                       else normalize_cookie(raw_cookie))
-            if not cookie:
+            if not cookie and platform != "TikTok":
                 raise ValueError("请填写 Cookie")
             output = Path(self.output.get().strip()).expanduser()
             if not self.output.get().strip():
@@ -179,14 +184,18 @@ class DownloadPanel(ttk.Frame):
             for index, url in enumerate(urls, 1):
                 self.report(f"[{index}/{len(urls)}] 检测 {url}")
                 try:
-                    if platform == "快手":
+                    if platform == "TikTok":
+                        record = tiktok_core.check_video(url, cookie, filters)
+                    elif platform == "快手":
                         record = kuaishou_core.check_video(url, cookie, filters)
                     else:
                         record = check_video(url, cookie, filters)
                     if not record["qualified"]:
                         self.report(f"{record['aweme_id']} 未通过筛选：{record['reason']}")
                         continue
-                    result = (kuaishou_core.download_records([record], output, cookie, self.report, filters)
+                    result = (tiktok_core.download_records([record], output, cookie, self.report, filters)
+                              if platform == "TikTok" else
+                              kuaishou_core.download_records([record], output, cookie, self.report, filters)
                               if platform == "快手" else
                               download_douyin([record], output, record["profile_url"], cookie, 1000, self.report,
                                                filters, prefer_original=prefer_original))

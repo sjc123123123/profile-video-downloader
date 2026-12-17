@@ -11,6 +11,7 @@ for tool in ('ffmpeg', 'ffprobe'):
     if executable:
         binaries.append((executable, '.'))
 hiddenimports = playwright_hidden + ['abogus', 'xbogus', 'browser', 'config', 'curl_cffi']
+hiddenimports += ['yt_dlp', 'tiktok_core']
 
 a = Analysis(['app.py'], pathex=['.'], binaries=binaries, datas=datas,
              hiddenimports=hiddenimports, hookspath=[], hooksconfig={},

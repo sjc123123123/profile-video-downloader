@@ -3,3 +3,4 @@ gmssl
 curl-cffi
 certifi
 playwright
+yt-dlp
